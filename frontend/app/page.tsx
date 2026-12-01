@@ -4,9 +4,8 @@ import AppShell from "@/components/AppShell";
 import Feed from "@/components/Feed";
 import { useAuth } from "@/components/Providers";
 import { Icon, PostSkeleton } from "@/components/ui";
-import { API_URL } from "@/lib/api";
 
-const demo = (n: string) => `${API_URL}/static/demo/${n}`;
+const demo = (n: string) => `/demo/${n}`;
 
 function Landing() {
   return (

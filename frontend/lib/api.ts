@@ -28,16 +28,34 @@ function readable(detail: unknown, status: number): string {
   return "Request failed.";
 }
 
+const REQUEST_TIMEOUT_MS = 20_000;
+
 async function request<T>(path: string, init: RequestInit = {}, isForm = false): Promise<T> {
   const headers = new Headers(init.headers);
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (!isForm && init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const onExternalAbort = () => ctrl.abort();
+  if (init.signal) {
+    if (init.signal.aborted) ctrl.abort();
+    else init.signal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, REQUEST_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/api${path}`, { ...init, headers });
+    res = await fetch(`${API_URL}/api${path}`, { ...init, headers, signal: ctrl.signal });
   } catch {
-    throw new ApiError("Cannot reach the server. Check your connection and retry.", 0);
+    throw new ApiError(
+      timedOut
+        ? "The server is taking too long to respond. It may be waking up—please retry."
+        : "Cannot reach the server. Check your connection and retry.",
+      0,
+    );
+  } finally {
+    clearTimeout(timer);
+    init.signal?.removeEventListener("abort", onExternalAbort);
   }
   if (res.status === 401 && token) { setToken(null); onUnauthorized?.(); }
   if (!res.ok) {
